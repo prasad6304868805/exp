@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Expense Sharing App (Firebase)</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    font-family: "Segoe UI", sans-serif;
+    background: linear-gradient(135deg, #74ebd5, #acb6e5);
+    margin: 0;
+    padding: 40px 10px;
+}
+
+.container {
+    max-width: 950px;
+    margin: auto;
+    background: #ffffff;
+    padding: 30px;
+    border-radius: 16px;
+    box-shadow: 0 15px 40px rgba(0,0,0,0.15);
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 30px;
+    color: #2c3e50;
+}
+
+.section {
+    background: #f8f9fb;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 25px;
+}
+
+.section h2 {
+    margin-bottom: 10px;
+    color: #34495e;
+    border-left: 5px solid #2ecc71;
+    padding-left: 10px;
+}
+
+label {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+small {
+    display: block;
+    color: #666;
+    margin-bottom: 8px;
+}
+
+input, select {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 14px;
+}
+
+button {
+    width: 100%;
+    padding: 12px;
+    border-radius: 8px;
+    background: #2ecc71;
+    color: white;
+    font-size: 15px;
+    border: none;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+button:hover { background: #27ae60; }
+
+.output {
+    background: #ecf0f1;
+    padding: 15px;
+    border-radius: 10px;
+    font-size: 15px;
+    margin-top: 10px;
+}
+
+.output p {
+    margin: 8px 0;
+    padding: 8px;
+    background: white;
+    border-radius: 6px;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>💸 Expense Sharing Application</h1>
+
+<!-- CREATE USER -->
+<div class="section">
+<h2>Create User</h2>
+<label>User Name</label>
+<input id="username" placeholder="Eg: Rahul">
+<small>After creating, note the generated User ID shown in alert.</small>
+<button onclick="createUser()">Create User</button>
+</div>
+
+<!-- CREATE GROUP -->
+<div class="section">
+<h2>Create Group</h2>
+<label>Group Name</label>
+<input id="groupName" placeholder="Eg: Goa Trip">
+
+<label>Member User IDs</label>
+<input id="groupMembers" placeholder="Eg: id1,id2,id3">
+<small>Enter User IDs separated by commas (no spaces).</small>
+<button onclick="createGroup()">Create Group</button>
+</div>
+
+<!-- ADD EXPENSE -->
+<div class="section">
+<h2>Add Expense</h2>
+
+<label>Group ID</label>
+<input id="groupId" placeholder="Eg: Group ID from Create Group">
+
+<label>Paid By (User ID)</label>
+<input id="paidBy" placeholder="Eg: id1">
+
+<label>Total Amount</label>
+<input id="amount" type="number" placeholder="Eg: 1200">
+
+<label>Split Type</label>
+<select id="splitType">
+  <option value="EQUAL">Equal Split</option>
+  <option value="EXACT">Exact Split</option>
+  <option value="PERCENTAGE">Percentage Split</option>
+</select>
+
+<label>Split Details</label>
+<input id="splitDetails" placeholder="See examples below">
+
+<small>
+<b>Equal:</b> id1,id2,id3<br>
+<b>Exact:</b> id1:400,id2:800<br>
+<b>Percentage:</b> id1:50,id2:50
+</small>
+
+<button onclick="addExpense()">Add Expense</button>
+</div>
+
+<!-- VIEW BALANCES -->
+<div class="section">
+<h2>View Balances</h2>
+
+<label>Group ID</label>
+<input id="balanceGroupId" placeholder="Eg: Group ID">
+<button onclick="viewBalances()">Show Balances</button>
+
+<div class="output" id="output">No balances yet</div>
+</div>
+
+</div>
+
+<!-- 🔥 BACKEND LOGIC (UNCHANGED) -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, getDocs,
+  query, where, updateDoc, doc
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCbrAAl8O79mJQ0qaMX4h4PZFyCNbKZLqg",
+  authDomain: "ramesh-f195f.firebaseapp.com",
+  projectId: "ramesh-f195f"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+window.createUser = async function () {
+    const name = document.getElementById("username").value;
+    const ref = await addDoc(collection(db, "users"), { name });
+    alert("User Created with ID: " + ref.id);
+};
+
+window.createGroup = async function () {
+    const name = document.getElementById("groupName").value;
+    const members = document.getElementById("groupMembers").value
+                    .split(",").map(m => m.trim());
+    const groupRef = await addDoc(collection(db, "groups"), { name, members });
+    alert("Group Created with ID: " + groupRef.id);
+};
+
+window.addExpense = async function () {
+    const groupId = document.getElementById("groupId").value;
+    const paidBy = document.getElementById("paidBy").value;
+    const amount = parseFloat(document.getElementById("amount").value);
+    const splitType = document.getElementById("splitType").value;
+    const splitDetails = document.getElementById("splitDetails").value;
+
+    let splits = {};
+
+    if (splitType === "EQUAL") {
+        const users = splitDetails.split(",").map(u => u.trim());
+        const share = amount / users.length;
+        users.forEach(u => splits[u] = share);
+    }
+
+    if (splitType === "EXACT") {
+        splitDetails.split(",").forEach(p => {
+            let [u, v] = p.split(":");
+            splits[u] = parseFloat(v);
+        });
+    }
+
+    if (splitType === "PERCENTAGE") {
+        splitDetails.split(",").forEach(p => {
+            let [u, v] = p.split(":");
+            splits[u] = amount * parseFloat(v) / 100;
+        });
+    }
+
+    for (let user in splits) {
+        if (user !== paidBy) {
+            await updateBalance(groupId, user, paidBy, splits[user]);
+        }
+    }
+    alert("Expense Added");
+};
+
+async function updateBalance(groupId, from, to, amount) {
+    const q1 = query(collection(db, "balances"),
+        where("groupId", "==", groupId),
+        where("from", "==", from),
+        where("to", "==", to)
+    );
+    const q2 = query(collection(db, "balances"),
+        where("groupId", "==", groupId),
+        where("from", "==", to),
+        where("to", "==", from)
+    );
+    const s1 = await getDocs(q1);
+    const s2 = await getDocs(q2);
+
+    if (!s1.empty) {
+        let d = s1.docs[0];
+        await updateDoc(doc(db, "balances", d.id), {
+            amount: d.data().amount + amount
+        });
+    } else if (!s2.empty) {
+        let d = s2.docs[0];
+        let net = d.data().amount - amount;
+        if (net > 0) {
+            await updateDoc(doc(db, "balances", d.id), { amount: net });
+        } else {
+            await updateDoc(doc(db, "balances", d.id), { amount: 0 });
+            await addDoc(collection(db, "balances"), {
+                groupId, from, to, amount: Math.abs(net)
+            });
+        }
+    } else {
+        await addDoc(collection(db, "balances"), {
+            groupId, from, to, amount
+        });
+    }
+}
+
+window.viewBalances = async function () {
+    const groupId = document.getElementById("balanceGroupId").value;
+    const q = query(collection(db, "balances"),
+        where("groupId", "==", groupId)
+    );
+    const snap = await getDocs(q);
+    let out = "";
+    snap.forEach(d => {
+        if (d.data().amount > 0) {
+            out += `<p>${d.data().from} owes ${d.data().to} ₹${d.data().amount}</p>`;
+        }
+    });
+    document.getElementById("output").innerHTML = out || "No balances 🎉";
+};
+</script>
+</body>
+</html>
